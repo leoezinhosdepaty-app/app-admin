@@ -254,6 +254,18 @@ async function marcarOportunidade(telefone, nome) {
   }
 }
 
+/* Quando um aluno é cadastrado, fecha a experimental dele (mesmo telefone — 8 últimos
+   dígitos — e mesmo primeiro nome). Mesma regra do backend (converterExperimentais). */
+async function converterExperimentais(alunoId, telefone, nomeAluno) {
+  const fim8 = (t) => String(t ?? "").replace(/D/g, "").slice(-8);
+  const primeiro = (x) => String(x ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().split(/s+/).find((p) => p.length > 2);
+  if (!fim8(telefone) || !primeiro(nomeAluno)) return;
+  const { data: abertas } = await supabase.from("experimentais").select("id, telefone, aluno_nome")
+    .in("situacao", ["agendada", "compareceu"]).is("aluno_id", null);
+  const ids = (abertas ?? []).filter((e) => fim8(e.telefone) === fim8(telefone) && primeiro(e.aluno_nome) === primeiro(nomeAluno)).map((e) => e.id);
+  if (ids.length) await supabase.from("experimentais").update({ aluno_id: alunoId, situacao: "convertida" }).in("id", ids);
+}
+
 /* ---------------------------- utilidades ---------------------------- */
 // "YYYY-MM-DD" é só uma data, sem hora — nunca passa por new Date() aqui, porque
 // isso vira meia-noite UTC e desloca um dia pra trás em fusos negativos (Brasil).
@@ -386,6 +398,13 @@ const Titulo = ({ children, acao }) => (
 function CardExperimentalSemana({ e, recarregar }) {
   const [convertendo, setConvertendo] = useState(false);
   const [aviso, setAviso] = useState(null);
+
+  const excluir = async () => {
+    if (!window.confirm(`Excluir a experimental de ${e.aluno_nome}? Essa ação não pode ser desfeita.`)) return;
+    const { error } = await supabase.from("experimentais").delete().eq("id", e.id);
+    if (error) { setAviso(error.message); return; }
+    recarregar();
+  };
 
   const converter = async () => {
     setConvertendo(true);
@@ -549,11 +568,12 @@ async function criarAlunoNovo(v) {
     if (e1) throw e1;
     responsavelId = novo.id;
   }
-  const { error: e2 } = await supabase.from("alunos").insert({
+  const { data: novoAluno, error: e2 } = await supabase.from("alunos").insert({
     responsavel_id: responsavelId, nome: v.aluno_nome,
     nascimento: v.aluno_nascimento || null, categoria: v.categoria || null, status: "pendente",
-  });
+  }).select("id").single();
   if (e2) throw e2;
+  await converterExperimentais(novoAluno.id, v.responsavel_telefone, v.aluno_nome).catch(() => {});
 }
 
 const UNIDADES = ["INSA", "MPAC", "KARATE"];
@@ -1309,10 +1329,11 @@ function CardExperimental({ e, recarregar }) {
         </div>
         <Tag s={e.situacao} />
       </div>
-      <div className="mt-3">
+      <div className="mt-3 flex flex-wrap gap-2">
         <Botao icon={ArrowRight} onClick={converter} disabled={convertendo || !!e.aluno_id}>
           {e.aluno_id ? "Já convertido" : convertendo ? "Enviando…" : "Converter em matrícula"}
         </Botao>
+        <Botao tom="ghost" icon={Trash2} onClick={excluir}>Excluir</Botao>
       </div>
       {aviso && <p className="mt-2 text-xs font-semibold" style={{ color: NAVY }}>{aviso}</p>}
     </Card>

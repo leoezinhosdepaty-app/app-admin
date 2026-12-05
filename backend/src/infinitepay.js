@@ -99,21 +99,22 @@ const dataIso = (d) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 /* "Matrícula + Mensalidade" já inclui a mensalidade do primeiro ciclo: ela cobre
-   até o primeiro vencimento que cai em/depois do dia do pagamento. Sem isso o
-   gerador cobrava de novo logo em seguida (família pagou e recebeu cobrança). */
+   até o primeiro vencimento que cai em/depois do dia em que a cobrança foi EMITIDA
+   (o `vencimento` dela, que é o dia da matrícula). Sem isso o gerador cobrava de novo
+   logo em seguida (família pagou e recebeu cobrança).
+   Atenção: NÃO usar `pago_em` — quem paga atrasado, ou tem a cobrança baixada na mão
+   dias depois, empurrava a cobertura um ciclo pra frente e o mês seguinte nunca era
+   gerado (Luca e João Miguel, turma de sábado, nov/2026). Com cobrança duplicada de
+   matrícula vale a mais antiga. */
 export async function vencimentoCobertoPelaMatricula(alunoId, diaVencimento) {
-  const { data: pagas } = await db.from("cobrancas")
-    .select("pago_em, vencimento")
-    .eq("aluno_id", alunoId).eq("status", "pago").ilike("descricao", "Matrícula + Mensalidade%");
-  let coberto = null;
-  for (const p of pagas ?? []) {
-    const [y, mo, d] = (p.pago_em ?? p.vencimento).slice(0, 10).split("-").map(Number);
-    let primeiro = new Date(y, mo - 1, diaVencimento);
-    if (primeiro < new Date(y, mo - 1, d)) primeiro = new Date(y, mo, diaVencimento);
-    const iso = dataIso(primeiro);
-    if (!coberto || iso > coberto) coberto = iso;
-  }
-  return coberto;
+  const { data: todas } = await db.from("cobrancas")
+    .select("vencimento, status")
+    .eq("aluno_id", alunoId).ilike("descricao", "Matrícula + Mensalidade%");
+  if (!(todas ?? []).some((c) => c.status === "pago")) return null;
+  const [y, mo, d] = todas.map((c) => c.vencimento).sort()[0].slice(0, 10).split("-").map(Number);
+  let primeiro = new Date(y, mo - 1, diaVencimento);
+  if (primeiro < new Date(y, mo - 1, d)) primeiro = new Date(y, mo, diaVencimento);
+  return dataIso(primeiro);
 }
 
 export async function gerarCobrancasDoMes() {

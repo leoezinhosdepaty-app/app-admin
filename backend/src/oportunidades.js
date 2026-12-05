@@ -20,3 +20,21 @@ export async function marcarOportunidade(telefone, nome) {
     await db.from("conversas").insert({ telefone: tel, nome, oportunidade: true });
   }
 }
+
+const fim8 = (t) => String(t ?? "").replace(/\D/g, "").slice(-8);
+const primeiroNome = (s) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().split(/\s+/).find((x) => x.length > 2);
+
+/* Quando um aluno é matriculado, fecha a(s) aula(s) experimental(is) dele: mesmo telefone
+   (8 últimos dígitos) e mesmo primeiro nome. Antes só convertia se a matrícula viesse
+   de um convite ligado à experimental — nos outros caminhos o nome ficava parado na
+   tela Experimental e a Priscila não tinha como tirar. */
+export async function converterExperimentais(alunoId, telefone, nomeAluno) {
+  if (!fim8(telefone) || !primeiroNome(nomeAluno)) return 0;
+  const { data: abertas } = await db.from("experimentais").select("id, telefone, aluno_nome")
+    .in("situacao", ["agendada", "compareceu"]).is("aluno_id", null);
+  const ids = (abertas ?? [])
+    .filter((e) => fim8(e.telefone) === fim8(telefone) && primeiroNome(e.aluno_nome) === primeiroNome(nomeAluno))
+    .map((e) => e.id);
+  if (ids.length) await db.from("experimentais").update({ aluno_id: alunoId, situacao: "convertida" }).in("id", ids);
+  return ids.length;
+}

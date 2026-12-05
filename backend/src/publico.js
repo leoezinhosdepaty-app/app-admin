@@ -2,7 +2,7 @@ import express from "express";
 import { db } from "./db.js";
 import { criarLink } from "./infinitepay.js";
 import { montarTextoContrato, montarTextoParaLeitura, gerarESalvarContrato } from "./contrato.js";
-import { marcarOportunidade } from "./oportunidades.js";
+import { marcarOportunidade, converterExperimentais } from "./oportunidades.js";
 
 export const router = express.Router();
 router.use(express.json({ limit: "5mb" })); // rota pública recebe foto do aluno em base64 — 100kb (padrão) estoura fácil
@@ -129,6 +129,9 @@ router.post("/api/publico/convite/:token/matricula", async (req, res) => {
     }
     await db.from("convites").update({ aluno_id: alunoId }).eq("id", convite.id);
   }
+
+  // fecha a experimental desse aluno, qualquer que seja o caminho da matrícula
+  await converterExperimentais(alunoId, responsavel.telefone, aluno.nome).catch((e) => console.error("converterExperimentais:", e.message));
 
   if (foto_base64) {
     const buffer = Buffer.from(foto_base64.replace(/^data:image\/\w+;base64,/, ""), "base64");
