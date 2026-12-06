@@ -43,6 +43,7 @@ const uuidDoCodigo = (codigo) => {
   return h.length === 32 ? `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}` : null;
 };
 export const linkCurtoCobranca = (cobrancaId) => `${process.env.APP_URL}/p/${codigoCurto(cobrancaId)}`;
+export const linkCurtoColonia = (inscricaoId) => `${process.env.APP_URL}/c/${codigoCurto(inscricaoId)}`;
 export const linkCurtoEvento = (eventoId) => `${process.env.APP_URL}/e/${codigoCurto(eventoId)}`;
 
 /* ---------------------------------------------------------------
@@ -74,6 +75,22 @@ export async function criarLink(cobranca) {
   await db.from("cobrancas").update({ link_pagamento: url }).eq("id", cobranca.id);
   return url;
 }
+
+/* Link de checkout com conciliação pelo webhook, pra pagamentos que não são cobrança de
+   mensalidade (ex.: colônia de férias). Quem usa registra um tratador em `baixasExtras`. */
+export async function criarLinkAvulso({ unidade, orderNsu, valor, descricao, nome, email, telefone }) {
+  const handle = HANDLES[unidade];
+  if (!handle) throw new Error(`Sem handle configurado para ${unidade}`);
+  return chamarInfinitePay({
+    handle,
+    order_nsu: orderNsu,
+    redirect_url: `${process.env.APP_URL}/pagamento/obrigado`,
+    webhook_url: `${process.env.APP_URL}/api/infinitepay/webhook?s=${process.env.WEBHOOK_SECRET}`,
+    customer: { name: nome, email, phone_number: telefone },
+    items: [{ quantity: 1, price: Math.round(Number(valor) * 100), description: descricao }],
+  });
+}
+export const baixasExtras = [];
 
 /* ---------------------------------------------------------------
    Link avulso, sem cobrança/conciliação por trás (ex: evento
@@ -251,6 +268,7 @@ async function redirecionar(res, tabela, codigo) {
   return res.redirect(302, data.link_pagamento);
 }
 router.get("/p/:codigo", (req, res) => redirecionar(res, "cobrancas", req.params.codigo).catch(() => res.status(500).send("erro")));
+router.get("/c/:codigo", (req, res) => redirecionar(res, "colonia_inscricoes", req.params.codigo).catch(() => res.status(500).send("erro")));
 router.get("/e/:codigo", (req, res) => redirecionar(res, "eventos", req.params.codigo).catch(() => res.status(500).send("erro")));
 
 router.post("/api/infinitepay/webhook", express.json(), async (req, res) => {
@@ -264,6 +282,9 @@ router.post("/api/infinitepay/webhook", express.json(), async (req, res) => {
     const { data: cob } = await db.from("cobrancas")
       .select("id, aluno_id, valor, status, id_externo").eq("id", order_nsu).maybeSingle();
 
+    if (!cob) {
+      for (const baixa of baixasExtras) if (await baixa(order_nsu, { transaction_nsu, receipt_url, capture_method })) return res.status(200).send("ok");
+    }
     if (!cob) { console.warn(`webhook infinitepay: cobranca ${order_nsu} não encontrada`); return res.status(400).send("cobranca desconhecida"); }   // força reenvio
 
     const dados = { transaction_nsu, receipt_url, capture_method };

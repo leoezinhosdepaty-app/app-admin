@@ -559,6 +559,34 @@ Transcritos localmente (faster-whisper "small" num venv fora do projeto; preciso
 2. **Tela Experimental**: aluno que virava matrícula continuava na lista e não dava pra apagar. Causa: só convertia (`situacao='convertida'`) quando a matrícula vinha de convite ligado à experimental; cadastro pelo painel ou convite de matrícula comum deixava a experimental aberta. **Corrigido**: `converterExperimentais()` (backend `oportunidades.js`, cópia no `App.jsx`) fecha a experimental ao matricular, casando telefone (8 últimos dígitos) + primeiro nome — chamada no formulário público de matrícula e em "Novo aluno" do painel; botão **Excluir** em cada card de experimental (com confirmação). Backfill: Rafael Rodrigues Teixeira e Bento Nunes Mourão fechados. Sobram abertas (provável sujeira): "Aluno teste", Miguel Henri Cabral (2x), Misael Martins (2x), Miguel Feijó — Priscila pode excluir agora.
 3. **Colônia de férias** — módulo novo, **em planejamento** (nada implementado, aguardando alinhamento). Pontos do áudio: semanas de segunda a sexta, a 1ª começa dia 4 (provável 04/01/2027), há 2ª e 3ª semana; R$350 a semana, R$80 a diária (então a pessoa marca os dias); ficha com **foto da certidão de nascimento** (pra levar ao médico se acontecer algo), **alergias**, **endereço** e **Instagram** (que ela sempre esquece).
 
+## Colônia de férias — módulo no ar (2026-12-05)
+
+Decisões finais: MPAC, 13h–17h, 04–22/01/2027 (seg–sex); R$80/dia, R$350 a semana; 30 vagas **por dia**; vaga só garantida com pagamento até **23/12** (reserva sem pagamento segura vaga até lá, depois deixa de contar — nada é cancelado automaticamente, aparece como "Reserva vencida"); inscrições encerram em 23/12; pagamento pelo link InfinitePay do MPAC; só repasse de 30% ao clube no relatório (sem divisão com o William no app); autorização de imagem (sim/não, separada) + aceite do termo; avisos por WhatsApp.
+
+- **Banco**: `colonia_edicoes` e `colonia_inscricoes` (`backend/sql/colonia.sql`, rodado no editor SQL do Supabase em 05/12; sem os `drop policy` do arquivo, desnecessários na 1ª vez). RLS exclui login de professor. Pagamento fica na própria inscrição, **não** entra em `cobrancas`/Financeiro.
+- **Público**: `https://app-leoezinhos.menuccisd.com.br/colonia` (`paginas/Colonia.jsx`). Certidão vai pro bucket privado `documentos` (`colonia/<id>`), vista só por URL assinada de 10 min.
+- **Backend**: `colonia.js` (valor = por semana, dias × 80 limitado a 350; trava de vaga serializada em memória; clique duplo reaproveita; falha no upload/link desfaz a inscrição). Webhook: `order_nsu` que não é cobrança cai em `baixasExtras` (`infinitepay.js`). Link curto `/c/<código>`. Router montado **antes** dos outros (os parsers globais de `publico.js`/`professores.js` cortariam o upload).
+- **WhatsApp**: `colonia_inscricao` (com link), `colonia_confirmacao`, `colonia_lembrete` (cron 10h, véspera do 1º dia) — todos fora da pausa de 6h. Quem se inscreve entra em Oportunidades.
+- **Painel** (menu "Colônia de Férias", sem professor): resumo (pagas, aguardando, arrecadado, 30%), inscritos, por dia, ficha com certidão / marcar pago / cancelar, PDFs de repasse e chamada (com alergias), editar horário/preços/vagas/prazo. **Não há** tela pra criar nova temporada ou mudar as datas (fazer via SQL).
+- (05/12) Cobrança duplicada de matrícula do João Miguel Oliveira de Lima (marcada paga à mão em 09/11) **cancelada** com ok da Priscila; ficou só a paga por Pix em 30/10.
+- Testado em produção ponta a ponta com dados fictícios (inscrição, link, vagas, webhook, mensagens, PDFs, leitura anônima bloqueada), tudo apagado depois. O painel logado ainda não foi visto.
+- O texto do termo (`textoAceite`) é um rascunho meu — a Priscila precisa revisar.
+
+## Colônia de férias — respostas da Priscila (2026-12-05, áudios) — AINDA EM PLANEJAMENTO
+
+- Só no **MPAC**. Começa 04/01 (2027); 3 semanas, seg–sex (04–08, 11–15, 18–22/01).
+- **R$80 a diária; semana inteira (5 dias) R$350.** Sem desconto de irmão.
+- Escolha: opção "1ª semana (de X a Y)", "2ª", "3ª" **e** abaixo todos os dias pra marcar um a um.
+- **Máximo 30 crianças**, divididas em 2 turmas na hora (o app não precisa dividir).
+- Aberto a alunos do futebol e de fora. **30% pro clube**. Lucro dividido 50/50 com o William (professor); cada profissional tem valor já definido.
+- Ficha: foto da certidão, alergias, endereço, Instagram (ver áudio de 11h34).
+- Em aberto: vaga só com pagamento?; limite de 30 é por dia?; horário; conta InfinitePay (presumido MPAC `futebolpriscila`) e parcelamento; relatório de lucro/divisão; termo de autorização e avisos por WhatsApp.
+- Precisa de tabelas novas (DDL) — conector do Supabase sem autorização.
+
+## Instagram dos responsáveis (2026-12-05)
+
+A ficha pública de matrícula já coletava, mas o painel não mostrava nem editava. Agora aparece na Ficha do aluno, no "Editar dados do aluno" e no "Novo aluno" (`responsaveis.instagram`). Na data, 30 dos 50 alunos não inativos estavam sem Instagram.
+
 ## Pendências de informação
 
 - **João Miguel Silva Oliveira sem foto cadastrada** — a mensagem de aniversário pro grupo interno sai só com texto pra ele até alguém subir uma foto pelo cadastro do aluno no app.

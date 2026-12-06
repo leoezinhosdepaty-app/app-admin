@@ -10,12 +10,14 @@ import { router as webhookUazapiRouter } from "./webhookUazapi.js";
 import { router as eventosRouter } from "./eventos.js";
 import { router as professoresRouter } from "./professores.js";
 import { router as relatoriosRouter } from "./relatorios.js";
+import { router as coloniaRouter, lembretesColonia } from "./colonia.js";
 import { processarFila } from "./worker.js";
 import { mensagensAniversarioAlunos } from "./aniversarios.js";
 
 const app = express();
 app.use(cors({ origin: process.env.FRONTEND_URL }));
 app.use(infinitepayRouter);
+app.use(coloniaRouter); // antes dos demais: aceita upload maior (certidão) que os parsers globais deles
 app.use(cobrancasRouter);
 app.use(convitesRouter);
 app.use(publicoRouter);
@@ -43,6 +45,11 @@ if (process.env.ROTINA_COBRANCA_ATIVA === "true") {
 cron.schedule("* * * * *", () => {
   processarFila().catch((e) => console.error("processarFila:", e));
 });
+
+// colônia de férias: lembrete na véspera do primeiro dia de cada criança
+cron.schedule("0 10 * * *", () => {
+  lembretesColonia().catch((e) => console.error("lembretesColonia:", e));
+}, { timezone: "America/Sao_Paulo" });
 
 // mensagem de parabéns pros alunos que fazem aniversário hoje
 cron.schedule("0 8 * * *", () => {

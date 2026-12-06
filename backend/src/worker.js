@@ -13,6 +13,7 @@ const LIMITE_TRAVADA_MS = 15 * 60 * 1000; // tempo em "enviando" antes de consid
 const TIPOS_SEM_PAUSA = new Set([
   "manual", "cobranca_manual", "convite_processo", "convite_matricula", "convite_anamnese",
   "convite_experimental", "convite_contrato", "reagendamento_experimental",
+  "colonia_inscricao", "colonia_confirmacao", "colonia_lembrete",
 ]);
 
 /* Cobrança e lembrete de atraso são automáticos e podem ficar horas na fila. Na hora

@@ -5,6 +5,7 @@ import './index.css'
 import App, { supabase } from './App.jsx'
 import Login from './Login.jsx'
 import Convite from './paginas/Convite.jsx'
+import Colonia from './paginas/Colonia.jsx'
 
 function Gate() {
   const [sessao, setSessao] = useState(undefined); // undefined = carregando, null = sem sessão
@@ -25,6 +26,7 @@ createRoot(document.getElementById('root')).render(
     <BrowserRouter>
       <Routes>
         <Route path="/convite/:token" element={<Convite />} />
+        <Route path="/colonia" element={<Colonia />} />
         <Route path="*" element={<Gate />} />
       </Routes>
     </BrowserRouter>

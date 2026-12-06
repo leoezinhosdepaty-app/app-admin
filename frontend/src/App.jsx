@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import {
   LayoutDashboard, Users, ClipboardList, Wallet, Award, CalendarDays,
   MessageSquare, Search, ArrowRight, AlertCircle, X, Plus, RefreshCw, LogOut,
-  FileText, Power, Pencil, Eye, EyeOff, Trash2, KeyRound, Star, Send, Clock, Settings
+  FileText, Power, Pencil, Eye, EyeOff, Trash2, KeyRound, Star, Send, Clock, Settings, Sun
 } from "lucide-react";
 import SeletorFoto from "./SeletorFoto.jsx";
 
@@ -133,7 +133,7 @@ function BolinhaStatusWhatsApp({ compacto }) {
 const qAlunos = () => supabase
   .from("alunos")
   .select(`id, nome, nascimento, categoria, tamanho_uniforme, bolsista, status, observacoes, foto_url,
-           responsaveis ( id, nome, telefone, cpf, email ),
+           responsaveis ( id, nome, telefone, cpf, email, instagram ),
            turmas ( id, dias, horario, locais ( id, nome ) ),
            matriculas ( id, plano_id, valor_mensalidade, dia_vencimento, ativa, inicio, fim, planos ( nome ) ),
            documentos ( tipo, assinado_em ),
@@ -555,6 +555,7 @@ const CAMPOS_NOVO_ALUNO = (categorias) => [
   { chave: "responsavel_nome", label: "Nome do responsável", obrigatorio: true },
   { chave: "responsavel_telefone", label: "Telefone do responsável", obrigatorio: true },
   { chave: "responsavel_cpf", label: "CPF do responsável" },
+  { chave: "responsavel_instagram", label: "Instagram do responsável" },
 ];
 
 async function criarAlunoNovo(v) {
@@ -564,6 +565,7 @@ async function criarAlunoNovo(v) {
   if (!responsavelId) {
     const { data: novo, error: e1 } = await supabase.from("responsaveis").insert({
       nome: v.responsavel_nome, telefone: v.responsavel_telefone, cpf: v.responsavel_cpf || null,
+      instagram: v.responsavel_instagram || null,
     }).select().single();
     if (e1) throw e1;
     responsavelId = novo.id;
@@ -965,6 +967,7 @@ function Ficha({ a, fechar, recarregar }) {
     ["Bolsista", a.bolsista ? "Sim" : "Não"],
     ["Uniforme", a.tamanho_uniforme || "—"],
     ["Responsável", `${a.responsaveis?.nome ?? "—"} · ${a.responsaveis?.telefone ?? "—"}`],
+    ["Instagram", a.responsaveis?.instagram || "—"],
   ];
 
   const gerarCobranca = async () => {
@@ -1216,6 +1219,7 @@ function Ficha({ a, fechar, recarregar }) {
             { chave: "responsavel_telefone", label: "Telefone do responsável", obrigatorio: true, padrao: a.responsaveis?.telefone ?? "" },
             { chave: "responsavel_cpf", label: "CPF do responsável", padrao: a.responsaveis?.cpf ?? "" },
             { chave: "responsavel_email", label: "E-mail do responsável", tipo: "email", padrao: a.responsaveis?.email ?? "" },
+            { chave: "responsavel_instagram", label: "Instagram do responsável", padrao: a.responsaveis?.instagram ?? "" },
           ]}
           aoSalvar={async (v) => {
             const { error: e1 } = await supabase.from("alunos").update({
@@ -1244,6 +1248,7 @@ function Ficha({ a, fechar, recarregar }) {
               const { error: e2 } = await supabase.from("responsaveis").update({
                 nome: v.responsavel_nome, telefone: v.responsavel_telefone,
                 cpf: v.responsavel_cpf || null, email: v.responsavel_email || null,
+                instagram: v.responsavel_instagram || null,
               }).eq("id", a.responsaveis.id);
               if (e2) throw e2;
             }
@@ -2912,6 +2917,215 @@ function Configuracoes() {
   );
 }
 
+/* ---------------------------- colônia de férias ---------------------------- */
+const qColoniaEdicao = () => supabase.from("colonia_edicoes").select("*, locais ( nome )")
+  .order("ativa", { ascending: false }).order("criado_em", { ascending: false }).limit(1);
+const qColoniaInscricoes = (edicaoId) => supabase.from("colonia_inscricoes").select("*")
+  .eq("edicao_id", edicaoId ?? "00000000-0000-0000-0000-000000000000").order("criado_em", { ascending: false });
+
+const hojeIsoBR = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+const reservaVencida = (i, e) => i.status === "reservada" && hojeIsoBR() > e.pagar_ate;
+const rotuloInscricao = (i, e) => i.status === "confirmada" ? ["Pago", "#DCF3D6", "#1F5B2C"]
+  : i.status === "cancelada" ? ["Cancelada", "#EDEDED", "#666"]
+    : reservaVencida(i, e) ? ["Reserva vencida", "#FBE0D5", "#8C3312"] : ["Aguardando pagamento", "#FFF2C9", "#7A5A00"];
+const Selo = ({ i, e }) => {
+  const [txt, bg, fg] = rotuloInscricao(i, e);
+  return <span className="inline-block shrink-0 rounded-full px-2 py-1 text-xs font-semibold" style={{ background: bg, color: fg }}>{txt}</span>;
+};
+
+function FichaColonia({ i, e, fechar, recarregar }) {
+  const [aviso, setAviso] = useState(null);
+  const [ocupado, setOcupado] = useState(false);
+  const fazer = async (acao) => {
+    setOcupado(true);
+    setAviso(null);
+    try { await acao(); } catch (err) { setAviso(err.message); }
+    setOcupado(false);
+  };
+  const verCertidao = () => fazer(async () => {
+    const { url } = await apiGet(`/api/colonia/inscricoes/${i.id}/certidao`);
+    window.open(url, "_blank");
+  });
+  const marcarPago = () => fazer(async () => {
+    if (!window.confirm(`Marcar a inscrição de ${i.crianca_nome} como paga? A família recebe a confirmação no WhatsApp.`)) return;
+    await apiPost(`/api/colonia/inscricoes/${i.id}/pagar`);
+    recarregar(); fechar();
+  });
+  const cancelar = () => fazer(async () => {
+    if (!window.confirm(`Cancelar a inscrição de ${i.crianca_nome}? A vaga é liberada.`)) return;
+    const { error } = await supabase.from("colonia_inscricoes").update({ status: "cancelada" }).eq("id", i.id);
+    if (error) throw error;
+    recarregar(); fechar();
+  });
+  const linhas = [
+    ["Nascimento", `${dataBr(i.crianca_nascimento)} · ${idade(i.crianca_nascimento)} anos`],
+    ["Dias", i.dias.map((d) => dataBr(d).slice(0, 5)).join(", ")],
+    ["Valor", <Valor>{brl(i.valor)}</Valor>],
+    ["Pagamento", i.pago_em ? `${dataBr(i.pago_em)} · ${i.metodo ?? ""}` : "—"],
+    ["Responsável", i.responsavel_nome], ["CPF", i.responsavel_cpf], ["Telefone", i.telefone], ["E-mail", i.email],
+    ["Instagram", i.instagram], ["Endereço", i.endereco], ["Alergias", i.alergias], ["Medicamentos", i.medicamentos],
+    ["Saúde", i.condicao_saude], ["Plano de saúde", i.plano_saude], ["Cartão SUS", i.cartao_sus],
+    ["Emergência", i.contato_emergencia], ["Uso de imagem", i.autoriza_imagem ? "Autoriza" : "NÃO autoriza"],
+    ["Termo aceito", new Date(i.aceite_em).toLocaleString("pt-BR")],
+  ];
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6" style={{ background: "rgba(14,31,73,.45)" }} onClick={fechar}>
+      <div onClick={(ev) => ev.stopPropagation()} className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-5 sm:rounded-3xl">
+        <div className="mb-3 flex items-start justify-between gap-3">
+          <h3 className="text-lg font-bold" style={{ color: NAVY }}>{i.crianca_nome}</h3>
+          <button onClick={fechar} aria-label="Fechar"><X size={20} style={{ color: NAVY }} /></button>
+        </div>
+        <Selo i={i} e={e} />
+        <dl className="mt-3 space-y-1 text-sm">
+          {linhas.map(([k, v]) => (
+            <div key={k} className="flex justify-between gap-4">
+              <dt style={{ color: "#5C678A" }}>{k}</dt>
+              <dd className="text-right" style={{ color: NAVY }}>{v || "—"}</dd>
+            </div>
+          ))}
+        </dl>
+        {aviso && <p className="mt-2 text-xs font-semibold" style={{ color: CLAY }}>{aviso}</p>}
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Botao tom="navy" icon={FileText} onClick={verCertidao} disabled={ocupado}>Ver certidão</Botao>
+          {i.status !== "confirmada" && <Botao onClick={marcarPago} disabled={ocupado}>Marcar como pago</Botao>}
+          {i.status !== "cancelada" && <Botao tom="ghost" onClick={cancelar} disabled={ocupado}>Cancelar inscrição</Botao>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ColoniaFerias() {
+  const edicoes = useQuery("colonia-edicao", qColoniaEdicao);
+  const e = edicoes.dados?.[0];
+  const { dados, erro, carregando, recarregar } = useQuery(`colonia-insc-${e?.id}`, () => qColoniaInscricoes(e?.id), [e?.id]);
+  const [aba, setAba] = useState("inscritos");
+  const [aberta, setAberta] = useState(null);
+  const [editando, setEditando] = useState(false);
+  const [aviso, setAviso] = useState(null);
+
+  if (!e) {
+    return (
+      <div>
+        <Titulo>Colônia de Férias</Titulo>
+        <Estado carregando={edicoes.carregando} erro={edicoes.erro} recarregar={edicoes.recarregar} vazio={true} />
+      </div>
+    );
+  }
+
+  const todas = dados ?? [];
+  const pagas = todas.filter((i) => i.status === "confirmada");
+  const aguardando = todas.filter((i) => i.status === "reservada" && !reservaVencida(i, e));
+  const arrecadado = pagas.reduce((s, i) => s + Number(i.valor), 0);
+  const seguraVaga = (i) => i.status === "confirmada" || (i.status === "reservada" && !reservaVencida(i, e));
+  const link = `${window.location.origin}/colonia`;
+
+  const copiar = async () => {
+    try { await navigator.clipboard.writeText(link); setAviso("Link copiado!"); } catch { setAviso(link); }
+  };
+  const pdf = async (caminho) => {
+    setAviso(null);
+    try { await abrirPdfAutenticado(caminho); } catch (err) { setAviso(err.message); }
+  };
+
+  return (
+    <div>
+      <Titulo acao={<Botao icon={Send} onClick={copiar}>Copiar link de inscrição</Botao>}>Colônia de Férias</Titulo>
+      <p className="mb-3 text-sm" style={{ color: "#5C678A" }}>
+        {e.nome} · {e.locais?.nome} · {e.horario} · {e.vagas_por_dia} vagas por dia · pagamento até {dataBr(e.pagar_ate)}
+        <button onClick={() => setEditando(true)} className="ml-2 align-middle" aria-label="Editar temporada">
+          <Pencil size={12} style={{ color: CLAY, display: "inline" }} />
+        </button>
+      </p>
+      {aviso && <p className="mb-3 break-all text-sm font-semibold" style={{ color: NAVY }}>{aviso}</p>}
+
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {[["Pagas", pagas.length], ["Aguardando", aguardando.length],
+          ["Arrecadado", <Valor>{brl(arrecadado)}</Valor>],
+          [`Clube (${Number(e.repasse_percentual)}%)`, <Valor>{brl(arrecadado * Number(e.repasse_percentual) / 100)}</Valor>]].map(([k, v]) => (
+          <Card key={k}><p className="text-xs uppercase" style={{ color: "#7A85A3" }}>{k}</p>
+            <p className="mt-1 text-xl font-bold" style={{ color: NAVY }}>{v}</p></Card>
+        ))}
+      </div>
+
+      <div className="mb-3 flex flex-wrap gap-2">
+        {[["inscritos", "Inscritos"], ["dias", "Por dia"]].map(([id, nome]) => (
+          <button key={id} onClick={() => setAba(id)} className="rounded-xl px-3 py-2 text-sm font-semibold"
+            style={aba === id ? { background: NAVY, color: "#fff" } : { background: "#fff", color: NAVY }}>{nome}</button>
+        ))}
+        <Botao tom="ghost" icon={FileText} onClick={() => pdf(`/api/colonia/edicoes/${e.id}/repasse`)}>Repasse (PDF)</Botao>
+        <Botao tom="ghost" icon={FileText} onClick={() => pdf(`/api/colonia/edicoes/${e.id}/chamada`)}>Chamada (PDF)</Botao>
+      </div>
+
+      <Estado carregando={carregando} erro={erro} recarregar={recarregar} vazio={aba === "inscritos" && todas.length === 0}>
+        {aba === "inscritos" ? (
+          <div className="space-y-2">
+            {todas.map((i) => (
+              <Card key={i.id} className="cursor-pointer" onClick={() => setAberta(i)}>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold" style={{ color: NAVY }}>{i.crianca_nome}</p>
+                    <p className="truncate text-xs" style={{ color: "#5C678A" }}>
+                      {i.responsavel_nome} · {i.dias.length} dia(s) · <Valor>{brl(i.valor)}</Valor>{i.alergias ? " · tem alergia" : ""}
+                    </p>
+                  </div>
+                  <Selo i={i} e={e} />
+                </div>
+              </Card>
+            ))}
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {e.dias.map((dia) => {
+              const lista = todas.filter((i) => seguraVaga(i) && i.dias.includes(dia));
+              return (
+                <Card key={dia}>
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="font-semibold" style={{ color: NAVY }}>{dataBr(dia)} · {lista.length}/{e.vagas_por_dia}</p>
+                    <button onClick={() => pdf(`/api/colonia/edicoes/${e.id}/chamada?dia=${dia}`)} className="text-xs font-semibold" style={{ color: CLAY }}>Imprimir</button>
+                  </div>
+                  {lista.length > 0 && (
+                    <ul className="mt-2 space-y-1 text-xs" style={{ color: "#5C678A" }}>
+                      {lista.map((i) => (
+                        <li key={i.id} className="cursor-pointer" onClick={() => setAberta(i)}>
+                          {i.crianca_nome}{i.status !== "confirmada" ? " (aguardando pagamento)" : ""}
+                          {i.alergias ? <b style={{ color: CLAY }}> · alergia: {i.alergias}</b> : null}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Card>
+              );
+            })}
+          </div>
+        )}
+      </Estado>
+
+      {aberta && <FichaColonia i={aberta} e={e} fechar={() => setAberta(null)} recarregar={recarregar} />}
+      {editando && (
+        <ModalForm titulo="Editar temporada" fechar={() => setEditando(false)}
+          campos={[
+            { chave: "nome", label: "Nome", obrigatorio: true, padrao: e.nome },
+            { chave: "horario", label: "Horário", obrigatorio: true, padrao: e.horario },
+            { chave: "valor_dia", label: "Diária (R$)", tipo: "number", obrigatorio: true, padrao: String(e.valor_dia) },
+            { chave: "valor_semana", label: "Semana inteira (R$)", tipo: "number", obrigatorio: true, padrao: String(e.valor_semana) },
+            { chave: "vagas_por_dia", label: "Vagas por dia", tipo: "number", obrigatorio: true, padrao: String(e.vagas_por_dia) },
+            { chave: "pagar_ate", label: "Pagar até (encerra as inscrições)", tipo: "date", obrigatorio: true, padrao: e.pagar_ate },
+            { chave: "ativa", label: "Inscrições ligadas", tipo: "checkbox", padrao: !!e.ativa },
+          ]}
+          aoSalvar={async (v) => {
+            const { error } = await supabase.from("colonia_edicoes").update({
+              nome: v.nome, horario: v.horario, valor_dia: Number(v.valor_dia), valor_semana: Number(v.valor_semana),
+              vagas_por_dia: Number(v.vagas_por_dia), pagar_ate: v.pagar_ate, ativa: !!v.ativa,
+            }).eq("id", e.id);
+            if (error) throw error;
+            edicoes.recarregar();
+          }} />
+      )}
+    </div>
+  );
+}
+
 /* ------------------------------ shell ------------------------------ */
 const NAV = [
   { id: "painel", label: "Painel", icon: LayoutDashboard, C: Painel },
@@ -2920,6 +3134,7 @@ const NAV = [
   { id: "financeiro", label: "Financeiro", icon: Wallet, C: Financeiro },
   { id: "professores", label: "Professores", icon: Award, C: Professores },
   { id: "eventos", label: "Eventos", icon: CalendarDays, C: Eventos },
+  { id: "colonia", label: "Colônia de Férias", icon: Sun, C: ColoniaFerias },
   { id: "oportunidades", label: "Oportunidades", icon: Star, C: Oportunidades },
   { id: "mensagens", label: "Conversas", icon: MessageSquare, C: Conversas },
   { id: "fila", label: "Fila de mensagens", icon: Clock, C: Fila },
