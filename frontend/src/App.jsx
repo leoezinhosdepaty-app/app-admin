@@ -2413,9 +2413,19 @@ function CardOportunidade({ o, ir, recarregar, daColonia }) {
     if (!error) recarregar?.();
   };
 
+  // só tira da lista: a conversa, as mensagens e a observação continuam guardadas
+  const excluir = async (e) => {
+    e.stopPropagation();
+    if (!window.confirm(`Excluir ${o.nome ?? o.telefone} das Oportunidades? A conversa continua em Conversas.`)) return;
+    setAviso(null);
+    const { error } = await supabase.from("conversas").update({ oportunidade: false }).eq("telefone", o.telefone);
+    if (error) return setAviso(error.message);
+    recarregar?.();
+  };
+
   return (
     <Card className="cursor-pointer" onClick={() => ir("mensagens", o.telefone)}>
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <p className="truncate font-semibold" style={{ color: NAVY }}>{o.nome ?? o.telefone}</p>
           <p className="truncate text-xs" style={{ color: "#5C678A" }}>{o.telefone}</p>
@@ -2432,6 +2442,9 @@ function CardOportunidade({ o, ir, recarregar, daColonia }) {
           <Botao tom="ghost" icon={ArrowRight} onClick={(e) => disparar(e, "processo")} disabled={enviandoTipo === "processo"}>
             Matrícula
           </Botao>
+          <button onClick={excluir} aria-label="Excluir oportunidade" title="Excluir oportunidade" className="rounded-lg p-1.5 hover:opacity-70">
+            <Trash2 size={18} style={{ color: CLAY }} />
+          </button>
         </div>
       </div>
       <textarea value={observacao} onClick={(e) => e.stopPropagation()}

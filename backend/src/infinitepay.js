@@ -261,15 +261,36 @@ async function registrarBaixa(cob, { transaction_nsu, receipt_url, capture_metho
   }
 }
 
-async function redirecionar(res, tabela, codigo) {
+/* Quem monta a prévia do link no WhatsApp/Instagram/etc. (robôs). Se a gente redirecionasse esses robôs
+   pro checkout da InfinitePay, a prévia viria da página deles — que fica atrás do Cloudflare e, pra robô,
+   mostra a tela de verificação do Cloudflare em vez do pagamento. Então pros robôs a gente responde
+   uma página própria (título, texto e imagem nossos); pra gente de verdade segue o redirecionamento. */
+const ROBO_DE_PREVIA = /whatsapp|facebookexternalhit|facebot|meta-externalagent|instagram|twitterbot|telegrambot|slackbot|linkedinbot|discordbot|skypeuripreview|applebot|googlebot|bingbot|embedly|pinterest/i;
+const APP_PUBLICO = "https://app-leoezinhos.menuccisd.com.br";
+const PREVIA = {
+  cobrancas: { titulo: "Link de pagamento · Leõezinhos de Paty", texto: "Toque para pagar com Pix ou cartão, de forma segura.", imagem: `${APP_PUBLICO}/logo-leoezinhos.jpeg` },
+  eventos: { titulo: "Link de pagamento · Leõezinhos de Paty", texto: "Toque para pagar com Pix ou cartão, de forma segura.", imagem: `${APP_PUBLICO}/logo-leoezinhos.jpeg` },
+  colonia_inscricoes: { titulo: "Pagamento · Férias dos Leõezinhos", texto: "Toque para pagar a inscrição da Colônia de Férias com Pix ou cartão.", imagem: `${APP_PUBLICO}/colonia-og.jpg` },
+};
+
+async function redirecionar(req, res, tabela, codigo) {
   const id = uuidDoCodigo(codigo);
   const { data } = id ? await db.from(tabela).select("link_pagamento").eq("id", id).maybeSingle() : { data: null };
   if (!data?.link_pagamento) return res.status(404).send("Link não encontrado.");
+  if (ROBO_DE_PREVIA.test(req.get("user-agent") ?? "")) {
+    const p = PREVIA[tabela];
+    return res.status(200).type("html").send(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8" />
+<title>${p.titulo}</title>
+<meta property="og:type" content="website" /><meta property="og:site_name" content="Leõezinhos de Paty" />
+<meta property="og:title" content="${p.titulo}" /><meta property="og:description" content="${p.texto}" />
+<meta property="og:image" content="${p.imagem}" /><meta name="description" content="${p.texto}" />
+</head><body><p>${p.titulo}</p></body></html>`);
+  }
   return res.redirect(302, data.link_pagamento);
 }
-router.get("/p/:codigo", (req, res) => redirecionar(res, "cobrancas", req.params.codigo).catch(() => res.status(500).send("erro")));
-router.get("/c/:codigo", (req, res) => redirecionar(res, "colonia_inscricoes", req.params.codigo).catch(() => res.status(500).send("erro")));
-router.get("/e/:codigo", (req, res) => redirecionar(res, "eventos", req.params.codigo).catch(() => res.status(500).send("erro")));
+router.get("/p/:codigo", (req, res) => redirecionar(req, res, "cobrancas", req.params.codigo).catch(() => res.status(500).send("erro")));
+router.get("/c/:codigo", (req, res) => redirecionar(req, res, "colonia_inscricoes", req.params.codigo).catch(() => res.status(500).send("erro")));
+router.get("/e/:codigo", (req, res) => redirecionar(req, res, "eventos", req.params.codigo).catch(() => res.status(500).send("erro")));
 
 router.post("/api/infinitepay/webhook", express.json(), async (req, res) => {
   if (req.query.s !== process.env.WEBHOOK_SECRET) return res.status(401).send("nao autorizado");
