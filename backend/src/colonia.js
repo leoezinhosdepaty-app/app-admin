@@ -5,7 +5,7 @@ import PDFDocument from "pdfkit";
 import { db } from "./db.js";
 import { exigirAuth } from "./auth.js";
 import { criarLinkAvulso, linkCurtoColonia, baixasExtras } from "./infinitepay.js";
-import { marcarOportunidade } from "./oportunidades.js";
+import { marcarOportunidade, temMatriculaAtiva } from "./oportunidades.js";
 
 export const router = express.Router();
 
@@ -162,7 +162,12 @@ async function inscrever(body, req) {
     `Oi, ${nova.responsavel_nome}! 🦁\n\nRecebemos a inscrição de ${nova.crianca_nome} na ${e.nome} (${e.horario}).\n` +
     `Dias: ${dias.map(diaMes).join(", ")}\nValor: ${brl(valor)}\n\n` +
     `A vaga só fica garantida com o pagamento até ${dataBr(e.pagar_ate)}:\n${url}`);
-  await marcarOportunidade(nova.telefone, `${nova.responsavel_nome} · ${nova.crianca_nome}`).catch(() => {});
+  // só interessa como Oportunidade quem ainda não é cliente (sem matrícula ativa)
+  try {
+    if (!(await temMatriculaAtiva(nova.telefone))) await marcarOportunidade(nova.telefone, `${nova.responsavel_nome} · ${nova.crianca_nome}`);
+  } catch (err) {
+    console.error("colonia (oportunidade):", err.message);
+  }
   return { url, valor, pagar_ate: e.pagar_ate };
 }
 

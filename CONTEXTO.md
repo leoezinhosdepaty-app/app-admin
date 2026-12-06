@@ -568,8 +568,11 @@ Decisões finais: MPAC, 13h–17h, 04–22/01/2027 (seg–sex); R$80/dia, R$350 
 - **Backend**: `colonia.js` (valor = por semana, dias × 80 limitado a 350; trava de vaga serializada em memória; clique duplo reaproveita; falha no upload/link desfaz a inscrição). Webhook: `order_nsu` que não é cobrança cai em `baixasExtras` (`infinitepay.js`). Link curto `/c/<código>`. Router montado **antes** dos outros (os parsers globais de `publico.js`/`professores.js` cortariam o upload).
 - **WhatsApp**: `colonia_inscricao` (com link), `colonia_confirmacao`, `colonia_lembrete` (cron 10h, véspera do 1º dia) — todos fora da pausa de 6h. Quem se inscreve entra em Oportunidades.
 - **Painel** (menu "Colônia de Férias", sem professor): resumo (pagas, aguardando, arrecadado, 30%), inscritos, por dia, ficha com certidão / marcar pago / cancelar, PDFs de repasse e chamada (com alergias), editar horário/preços/vagas/prazo. **Não há** tela pra criar nova temporada ou mudar as datas (fazer via SQL).
+- (05/12, após o teste da Laíse) `colonia_inscricao` e `colonia_confirmacao` saem **a qualquer hora** (`TIPOS_SEM_JANELA` no `worker.js`); todo o resto segue na janela 8h–21h. Laíse testou inscrição, ver certidão e "Marcar como pago" na tela logada — as duas mensagens foram entregues.
 - (05/12) Cobrança duplicada de matrícula do João Miguel Oliveira de Lima (marcada paga à mão em 09/11) **cancelada** com ok da Priscila; ficou só a paga por Pix em 30/10.
-- Testado em produção ponta a ponta com dados fictícios (inscrição, link, vagas, webhook, mensagens, PDFs, leitura anônima bloqueada), tudo apagado depois. O painel logado ainda não foi visto.
+- Testado em produção ponta a ponta com dados fictícios (inscrição, link, vagas, webhook, mensagens, PDFs, leitura anônima bloqueada), tudo apagado depois.
+- (05/12) **Oportunidades**: inscrito na colônia só entra lá se o telefone **não** tiver aluno não inativo com matrícula ativa (`temMatriculaAtiva`, compara os últimos 8 dígitos). O card ganha a tag amarela "Colônia de Férias", calculada a partir das inscrições (apagou a inscrição, some a tag; o contato continua em Oportunidades).
+- (05/12) Inscrição "Teste da Laise" e a certidão dela **apagadas** a pedido da Laíse; 0 inscrições e 30 vagas em todos os dias. As mensagens já enviadas ficaram no histórico e o contato "Fernando" segue em Oportunidades.
 - O texto do termo (`textoAceite`) é um rascunho meu — a Priscila precisa revisar.
 
 ## Colônia de férias — respostas da Priscila (2026-12-05, áudios) — AINDA EM PLANEJAMENTO

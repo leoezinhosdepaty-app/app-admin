@@ -38,3 +38,14 @@ export async function converterExperimentais(alunoId, telefone, nomeAluno) {
   if (ids.length) await db.from("experimentais").update({ aluno_id: alunoId, situacao: "convertida" }).in("id", ids);
   return ids.length;
 }
+
+/* Esse telefone é de responsável de algum aluno com matrícula ativa? (quem já é cliente
+   não precisa aparecer em Oportunidades) */
+export async function temMatriculaAtiva(telefone) {
+  const alvo = fim8(telefone);
+  if (!alvo) return false;
+  const { data, error } = await db.from("responsaveis").select("telefone, alunos ( status, matriculas ( ativa ) )");
+  if (error) throw error;
+  return (data ?? []).some((r) => fim8(r.telefone) === alvo &&
+    (r.alunos ?? []).some((a) => a.status !== "inativo" && (a.matriculas ?? []).some((m) => m.ativa)));
+}

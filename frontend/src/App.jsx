@@ -2384,7 +2384,7 @@ function ThreadConversa({ telefone, contato, nomeConversa, oportunidade, observa
   );
 }
 
-function CardOportunidade({ o, ir, recarregar }) {
+function CardOportunidade({ o, ir, recarregar, daColonia }) {
   const [enviandoTipo, setEnviandoTipo] = useState(null);
   const [aviso, setAviso] = useState(null);
   const [observacao, setObservacao] = useState(o.observacao ?? "");
@@ -2419,6 +2419,11 @@ function CardOportunidade({ o, ir, recarregar }) {
         <div className="min-w-0">
           <p className="truncate font-semibold" style={{ color: NAVY }}>{o.nome ?? o.telefone}</p>
           <p className="truncate text-xs" style={{ color: "#5C678A" }}>{o.telefone}</p>
+          {daColonia && (
+            <span className="mt-1 inline-block rounded-full px-2 py-0.5 text-xs font-semibold" style={{ background: "#FFF2C9", color: "#7A5A00" }}>
+              Colônia de Férias
+            </span>
+          )}
         </div>
         <div className="flex shrink-0 gap-2">
           <Botao tom="ghost" icon={ClipboardList} onClick={(e) => disparar(e, "experimental")} disabled={enviandoTipo === "experimental"}>
@@ -2441,6 +2446,10 @@ function CardOportunidade({ o, ir, recarregar }) {
 
 function Oportunidades({ ir }) {
   const { dados, erro, carregando, recarregar } = useQuery("oportunidades", qOportunidades);
+  // a tag vem das próprias inscrições (casa pelos 8 últimos dígitos do telefone)
+  const { dados: colonia } = useQuery("oportunidades-colonia", () => supabase.from("colonia_inscricoes").select("telefone"));
+  const fim8 = (t) => String(t ?? "").replace(/[^0-9]/g, "").slice(-8);
+  const telefonesColonia = new Set((colonia ?? []).map((i) => fim8(i.telefone)));
 
   return (
     <div>
@@ -2450,7 +2459,7 @@ function Oportunidades({ ir }) {
       </p>
       <Estado carregando={carregando} erro={erro} recarregar={recarregar} vazio={(dados ?? []).length === 0}>
         <div className="space-y-2">
-          {(dados ?? []).map((o) => <CardOportunidade key={o.telefone} o={o} ir={ir} recarregar={recarregar} />)}
+          {(dados ?? []).map((o) => <CardOportunidade key={o.telefone} o={o} ir={ir} recarregar={recarregar} daColonia={telefonesColonia.has(fim8(o.telefone))} />)}
         </div>
       </Estado>
     </div>

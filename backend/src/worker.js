@@ -30,6 +30,10 @@ export async function motivoParaNaoEnviar(m) {
   return null;
 }
 
+// resposta imediata a algo que a família acabou de fazer (inscreveu na colônia, pagou):
+// saem a qualquer hora, fora da janela das 8h às 21h. O resto continua respeitando a janela.
+const TIPOS_SEM_JANELA = ["colonia_inscricao", "colonia_confirmacao"];
+
 // espaçamento entre disparos — variável (não é sempre o mesmo intervalo) pra não
 // parecer robô e arriscar bloqueio do número no WhatsApp.
 const ESPACO_MIN_MS = 4000;
@@ -76,12 +80,13 @@ async function recuperarTravadas() {
 
 export async function processarFila() {
   await recuperarTravadas();
-  if (!dentroDaJanela()) return;
 
-  const { data: pendentes, error } = await db.from("mensagens")
+  let consulta = db.from("mensagens")
     .select("*")
     .eq("status", "na_fila")
-    .lte("agendada_para", new Date().toISOString())
+    .lte("agendada_para", new Date().toISOString());
+  if (!dentroDaJanela()) consulta = consulta.in("tipo", TIPOS_SEM_JANELA);
+  const { data: pendentes, error } = await consulta
     .order("agendada_para", { ascending: true })
     .limit(LOTE);
   if (error) { console.error("processarFila:", error); return; }
