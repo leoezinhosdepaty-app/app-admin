@@ -277,16 +277,22 @@ async function redirecionar(req, res, tabela, codigo) {
   const id = uuidDoCodigo(codigo);
   const { data } = id ? await db.from(tabela).select("link_pagamento").eq("id", id).maybeSingle() : { data: null };
   if (!data?.link_pagamento) return res.status(404).send("Link não encontrado.");
-  if (ROBO_DE_PREVIA.test(req.get("user-agent") ?? "")) {
-    const p = PREVIA[tabela];
-    return res.status(200).type("html").send(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8" />
+  // Navegador comum de verdade (Chrome, Safari…) → redirecionamento direto, sem passo extra.
+  const ua = req.get("user-agent") ?? "";
+  const ehNavegador = /^Mozilla\/5\.0/.test(ua) && /(Chrome|CriOS|Firefox|FxiOS|Safari|Edg)\//.test(ua) && !ROBO_DE_PREVIA.test(ua) && !!req.get("sec-fetch-mode");
+  if (ehNavegador) return res.redirect(302, data.link_pagamento);
+  // Qualquer outro (inclusive o que o disparador do WhatsApp usa pra gerar a prévia, com UA que não dá
+  // pra adivinhar) recebe a página com a prévia; quem executa a página segue pro checkout na hora.
+  const p = PREVIA[tabela];
+  const destino = data.link_pagamento.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+  return res.status(200).type("html").send(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8" />
 <title>${p.titulo}</title>
 <meta property="og:type" content="website" /><meta property="og:site_name" content="Leõezinhos de Paty" />
 <meta property="og:title" content="${p.titulo}" /><meta property="og:description" content="${p.texto}" />
 <meta property="og:image" content="${p.imagem}" /><meta name="description" content="${p.texto}" />
-</head><body><p>${p.titulo}</p></body></html>`);
-  }
-  return res.redirect(302, data.link_pagamento);
+<meta http-equiv="refresh" content="0;url=${destino}" />
+<script>location.replace(${JSON.stringify(data.link_pagamento).replace(/</g, "\\u003c")});</script>
+</head><body><p><a href="${destino}">${p.titulo} — toque para pagar</a></p></body></html>`);
 }
 router.get("/p/:codigo", (req, res) => redirecionar(req, res, "cobrancas", req.params.codigo).catch(() => res.status(500).send("erro")));
 router.get("/c/:codigo", (req, res) => redirecionar(req, res, "colonia_inscricoes", req.params.codigo).catch(() => res.status(500).send("erro")));
