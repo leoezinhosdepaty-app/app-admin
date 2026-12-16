@@ -2384,7 +2384,14 @@ function ThreadConversa({ telefone, contato, nomeConversa, oportunidade, observa
   );
 }
 
-function CardOportunidade({ o, ir, recarregar, daColonia }) {
+// a tag aparece sozinha pelo que o contato já fez (inscrição, experimental); as marcadas com
+// `manual` também podem ser postas à mão (ficam em conversas.tags)
+const TAGS_OPORTUNIDADE = [
+  { id: "colonia", txt: "Colônia de Férias", bg: "#FFF2C9", cor: "#7A5A00", manual: true },
+  { id: "experimental", txt: "Aula experimental", bg: "#DCEBFF", cor: "#1D4E9E" },
+];
+
+function CardOportunidade({ o, ir, recarregar, tags, automaticas }) {
   const [enviandoTipo, setEnviandoTipo] = useState(null);
   const [aviso, setAviso] = useState(null);
   const [observacao, setObservacao] = useState(o.observacao ?? "");
@@ -2423,17 +2430,39 @@ function CardOportunidade({ o, ir, recarregar, daColonia }) {
     recarregar?.();
   };
 
+  const alternarTag = async (e, id) => {
+    e.stopPropagation();
+    setAviso(null);
+    const atuais = o.tags ?? [];
+    const novas = atuais.includes(id) ? atuais.filter((t) => t !== id) : [...atuais, id];
+    const { error } = await supabase.from("conversas").update({ tags: novas }).eq("telefone", o.telefone);
+    if (error) return setAviso(error.message);
+    recarregar?.();
+  };
+
   return (
     <Card className="cursor-pointer" onClick={() => ir("mensagens", o.telefone)}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <p className="truncate font-semibold" style={{ color: NAVY }}>{o.nome ?? o.telefone}</p>
           <p className="truncate text-xs" style={{ color: "#5C678A" }}>{o.telefone}</p>
-          {daColonia && (
-            <span className="mt-1 inline-block rounded-full px-2 py-0.5 text-xs font-semibold" style={{ background: "#FFF2C9", color: "#7A5A00" }}>
-              Colônia de Férias
-            </span>
-          )}
+          <div className="mt-1 flex flex-wrap gap-1">
+            {TAGS_OPORTUNIDADE.map((t) => {
+              const tem = tags.includes(t.id);
+              if (!tem && !t.manual) return null;
+              // veio sozinha (já tem inscrição etc.): só mostra, não dá pra tirar à mão
+              if (automaticas.includes(t.id)) {
+                return <span key={t.id} className="rounded-full px-2 py-0.5 text-xs font-semibold" style={{ background: t.bg, color: t.cor }}>{t.txt}</span>;
+              }
+              return (
+                <button key={t.id} onClick={(e) => alternarTag(e, t.id)} title={tem ? "Tirar tag" : "Marcar tag"}
+                  className="rounded-full border px-2 py-0.5 text-xs font-semibold hover:opacity-70"
+                  style={tem ? { background: t.bg, color: t.cor, borderColor: t.bg } : { borderStyle: "dashed", borderColor: "#B8C0D8", color: "#7A85A3" }}>
+                  {tem ? `${t.txt} ×` : `+ ${t.txt}`}
+                </button>
+              );
+            })}
+          </div>
         </div>
         <div className="flex shrink-0 gap-2">
           <Botao tom="ghost" icon={ClipboardList} onClick={(e) => disparar(e, "experimental")} disabled={enviandoTipo === "experimental"}>
@@ -2459,10 +2488,22 @@ function CardOportunidade({ o, ir, recarregar, daColonia }) {
 
 function Oportunidades({ ir }) {
   const { dados, erro, carregando, recarregar } = useQuery("oportunidades", qOportunidades);
-  // a tag vem das próprias inscrições (casa pelos 8 últimos dígitos do telefone)
+  // casa pelos 8 últimos dígitos do telefone (por causa do 55 e do 9º dígito)
   const { dados: colonia } = useQuery("oportunidades-colonia", () => supabase.from("colonia_inscricoes").select("telefone"));
+  const { dados: experimentais } = useQuery("oportunidades-experimentais", () => supabase.from("experimentais").select("telefone"));
+  const [filtro, setFiltro] = useState("todas");
   const fim8 = (t) => String(t ?? "").replace(/[^0-9]/g, "").slice(-8);
-  const telefonesColonia = new Set((colonia ?? []).map((i) => fim8(i.telefone)));
+  const telefones = {
+    colonia: new Set((colonia ?? []).map((i) => fim8(i.telefone))),
+    experimental: new Set((experimentais ?? []).map((i) => fim8(i.telefone))),
+  };
+  const comTags = (dados ?? []).map((o) => {
+    const automaticas = TAGS_OPORTUNIDADE.filter((t) => telefones[t.id].has(fim8(o.telefone))).map((t) => t.id);
+    const tags = TAGS_OPORTUNIDADE.filter((t) => automaticas.includes(t.id) || (o.tags ?? []).includes(t.id)).map((t) => t.id);
+    return { o, tags, automaticas };
+  });
+  const passa = (x, f) => f === "todas" || (f === "sem" ? x.tags.length === 0 : x.tags.includes(f));
+  const lista = comTags.filter((x) => passa(x, filtro));
 
   return (
     <div>
@@ -2470,9 +2511,17 @@ function Oportunidades({ ir }) {
       <p className="mb-4 text-sm" style={{ color: "#5C678A" }}>
         Contatos do WhatsApp marcados como Oportunidade em Conversas. Clique pra abrir a conversa.
       </p>
-      <Estado carregando={carregando} erro={erro} recarregar={recarregar} vazio={(dados ?? []).length === 0}>
+      <div className="mb-3 flex flex-wrap gap-2">
+        {[{ id: "todas", txt: "Todas" }, ...TAGS_OPORTUNIDADE, { id: "sem", txt: "Sem tag" }].map((t) => (
+          <button key={t.id} onClick={() => setFiltro(t.id)} className="rounded-xl px-3 py-2 text-xs font-semibold"
+            style={filtro === t.id ? { background: LIME, color: NAVY } : { background: "#fff", color: "#5C678A" }}>
+            {t.txt}{dados ? ` (${comTags.filter((x) => passa(x, t.id)).length})` : ""}
+          </button>
+        ))}
+      </div>
+      <Estado carregando={carregando} erro={erro} recarregar={recarregar} vazio={lista.length === 0}>
         <div className="space-y-2">
-          {(dados ?? []).map((o) => <CardOportunidade key={o.telefone} o={o} ir={ir} recarregar={recarregar} daColonia={telefonesColonia.has(fim8(o.telefone))} />)}
+          {lista.map(({ o, tags, automaticas }) => <CardOportunidade key={o.telefone} o={o} ir={ir} recarregar={recarregar} tags={tags} automaticas={automaticas} />)}
         </div>
       </Estado>
     </div>

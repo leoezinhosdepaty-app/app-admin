@@ -575,6 +575,7 @@ Decisões finais: MPAC, 13h–17h, 04–22/01/2027 (seg–sex); R$80/dia, R$350 
 - (06/12) **Prévia do link no WhatsApp**: `/colonia` mostra a arte "Férias dos Leõezinhos" (`frontend/public/colonia-og.jpg`, 1200×630). As tags Open Graph são injetadas pelo **nginx** (`frontend/nginx.conf`, `sub_filter` só em `location = /colonia`), porque o WhatsApp não roda JavaScript. Título/descrição (datas, horário, "6 a 12 anos") estão **fixos no nginx.conf**: se mudar a temporada, editar lá e refazer o deploy do frontend. O WhatsApp guarda a prévia em cache por link, então links já enviados podem demorar a trocar.
 - (06/12) **Mensagem do Cloudflare na prévia dos links de pagamento**: os links curtos `/p/`, `/c/` e `/e/` (`infinitepay.js`, `redirecionar`) agora respondem uma página própria (título + imagem nossos) quando quem pede é robô de prévia (WhatsApp, Facebook, Instagram, Telegram etc.); pessoas continuam com o 302 pro checkout. Causa **suspeita** (não reproduzida daqui): o robô que gera a prévia (o do disparador/WhatsApp, com UA que não dá pra adivinhar) seguia o 302 até o checkout da InfinitePay e era barrado pela verificação do Cloudflare. **Regra final** (testada pela Laíse no WhatsApp em 06/12, funcionou): só navegador de verdade (UA Mozilla + Chrome/Safari/etc. + header `Sec-Fetch-Mode`) recebe o 302; **qualquer outro** recebe uma página com as tags de prévia + meta refresh/JS pro checkout. O WhatsApp guarda a prévia por URL: um link que já teve a prévia ruim continua ruim (teste com `?v=2`); links novos saem certos.
 - (05/12) **Excluir oportunidade**: lixeira no card da tela Oportunidades (com confirmação). Só grava `oportunidade=false`; conversa, mensagens e observação ficam. O contato de teste "Fernando" foi retirado assim, a pedido da Laíse.
+- (08/12) **Filtro por tag em Oportunidades** (Todas / Colônia de Férias / Aula experimental / Sem tag, com contagem). As tags são **calculadas** (inscrição em `colonia_inscricoes`; registro em `experimentais`), não há marcação à mão. Em 08/12 a colônia tinha 0 inscrições, por isso nenhuma tag dela aparecia. A pedido da Laíse, a tag **Colônia de Férias também pode ser marcada à mão** no card (`+ Colônia de Férias` / `×`), gravada em `conversas.tags` (text[], `backend/sql/tags.sql`, rodado em 08/12). A que vem de inscrição não dá pra tirar. Tag nova no futuro: incluir em `TAGS_OPORTUNIDADE` no `App.jsx`.
 - (05/12) Inscrição "Teste da Laise" e a certidão dela **apagadas** a pedido da Laíse; 0 inscrições e 30 vagas em todos os dias. As mensagens já enviadas ficaram no histórico e o contato "Fernando" segue em Oportunidades.
 - O texto do termo (`textoAceite`) é um rascunho meu — a Priscila precisa revisar.
 
@@ -593,6 +594,13 @@ Decisões finais: MPAC, 13h–17h, 04–22/01/2027 (seg–sex); R$80/dia, R$350 
 
 A ficha pública de matrícula já coletava, mas o painel não mostrava nem editava. Agora aparece na Ficha do aluno, no "Editar dados do aluno" e no "Novo aluno" (`responsaveis.instagram`). Na data, 30 dos 50 alunos não inativos estavam sem Instagram.
 
+## Pix de 04/12 não baixado — João Miguel Oliveira de Lima (investigado em 07/12)
+- Comprovante Caixa: Pix R$100 em 04/12 19:39 pra conta InfinitePay (CNPJ da Priscila), identificador `QRCCkAJhPzixymarowv1rvrCB`. A cobrança (`dbafe86e…`, venc 02/12) seguiu aberta, saiu a régua d5 em 07/12 e foi baixada **à mão** em 07/12.
+- O link dela está **correto** (conferido dentro do `lenc`: `order_nsu` = cobrança, webhook nosso com o segredo atual). Não dá pra saber se o Pix foi pelo link: o log de 04/12 se perdeu (cada deploy recria o container) e o `payment_check` da InfinitePay não responde sem o `slug`.
+- Falta: no relatório/histórico da InfinitePay (conta MPAC), ver a coluna **"Tipo - Origem"** desse pagamento. Se for link → o aviso (webhook) falhou; se não → pago por fora do link e o app não tem como ver.
+- (07/12, áudios da Priscila) Ela diz que o pagamento dessa mãe foi parar na conta **Leõezinhos de Paty** e que a dela tem que ser a **futebolpriscila** (clube). Conferido: João Miguel é turma MPAC e **todos** os links que o app mandou pra mãe (31/10, 04/11, 09/11, 03/12, 07/12) são `futebolpriscila`; nenhuma cobrança aberta de ninguém está com conta trocada em relação ao local da turma. Então, se o Pix caiu na outra conta, veio de fora do app (suspeita: Gestão de Cobrança da InfinitePay ou QR/Pix passado à mão). O recibo da InfinitePay não mostra conta nem origem.
+- Ideia (não implementada): gravar no banco todo aviso recebido da InfinitePay, pra essa prova não sumir nos deploys.
+
 ## Pendências de informação
 
 - **João Miguel Silva Oliveira sem foto cadastrada** — a mensagem de aniversário pro grupo interno sai só com texto pra ele até alguém subir uma foto pelo cadastro do aluno no app.
@@ -602,3 +610,13 @@ A ficha pública de matrícula já coletava, mas o painel não mostrava nem edit
 - **Nara e Nicole Santos**: a cobrança é de R$160 total pro par (uma delas tem bolsa 100%) — cadastrei as duas provisoriamente com plano Jogador Caro cheio; falta a Priscila dizer **qual das duas é a bolsista** pra corrigir.
 - **Leonardo Emanuel Baltar** (MPAC): aparece no relatório da InfinitePay mas não veio na lista mais recente da Priscila — sem telefone, não cadastrado ainda.
 - Karatê: motivo de a InfinitePay recusar geração de link mesmo com handle certo e checkout habilitado.
+
+## Site leoezinhos.com.br (2026-12-07)
+
+- Domínio comprado no Registro.br. Site estático em `site/` (home provisória em `site/index.html`; colônia em `site/colonia-ferias/`; `/colonia` redireciona pra `/colonia-ferias/`; `www` redireciona pro domínio sem www). Briefing e fotos em `materiais-site/`.
+- Na VPS: `~/leoezinhos/site/`, stack própria `leoezinhos-site` (serviço `leoezinhos-site_web`). Publicar: `scp` dos arquivos, `docker build -t leoezinhos-site:latest .`, `docker service update --force leoezinhos-site_web`.
+- Acesso SSH que funcionou: `~/.ssh/id_ed25519` desta máquina.
+- DNS (registros A de `leoezinhos.com.br` e `www` pra `77.37.126.195`) e HTTPS no ar desde 08/12/2026.
+- A inscrição continua em `app-leoezinhos.menuccisd.com.br/colonia`.
+
+- (08/12) **Idade da colônia travada em 6 a 12 anos**, contada no primeiro dia escolhido (`idadeEm` em `colonia.js` e a mesma regra em `Colonia.jsx`; valores fixos no código). Publicado.
