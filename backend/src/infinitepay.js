@@ -266,7 +266,7 @@ async function registrarBaixa(cob, { transaction_nsu, receipt_url, capture_metho
    mostra a tela de verificação do Cloudflare em vez do pagamento. Então pros robôs a gente responde
    uma página própria (título, texto e imagem nossos); pra gente de verdade segue o redirecionamento. */
 const ROBO_DE_PREVIA = /whatsapp|facebookexternalhit|facebot|meta-externalagent|instagram|twitterbot|telegrambot|slackbot|linkedinbot|discordbot|skypeuripreview|applebot|googlebot|bingbot|embedly|pinterest/i;
-const APP_PUBLICO = "https://app-leoezinhos.menuccisd.com.br";
+const APP_PUBLICO = (process.env.FRONTEND_URL ?? "https://app-leoezinhos.menuccisd.com.br").split(",")[0].trim();
 const PREVIA = {
   cobrancas: { titulo: "Link de pagamento · Leõezinhos de Paty", texto: "Toque para pagar com Pix ou cartão, de forma segura.", imagem: `${APP_PUBLICO}/logo-leoezinhos.jpeg` },
   eventos: { titulo: "Link de pagamento · Leõezinhos de Paty", texto: "Toque para pagar com Pix ou cartão, de forma segura.", imagem: `${APP_PUBLICO}/logo-leoezinhos.jpeg` },

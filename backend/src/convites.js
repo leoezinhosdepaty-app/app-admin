@@ -38,7 +38,7 @@ router.post("/api/convites", exigirAuth, express.json(), async (req, res) => {
   }).select().single();
   if (error) return res.status(400).json({ error: error.message });
 
-  const url_publica = `${process.env.FRONTEND_URL}/convite/${token}`;
+  const url_publica = `${process.env.FRONTEND_URL.split(",")[0].trim()}/convite/${token}`;
 
   // descobre nome do aluno + telefone/nome do responsável + unidade, pra montar a mensagem
   let responsavel = null;

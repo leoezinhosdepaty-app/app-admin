@@ -15,7 +15,10 @@ import { processarFila } from "./worker.js";
 import { mensagensAniversarioAlunos } from "./aniversarios.js";
 
 const app = express();
-app.use(cors({ origin: process.env.FRONTEND_URL }));
+// FRONTEND_URL aceita vários endereços separados por vírgula (o 1º é o principal) —
+// assim o domínio novo e o antigo funcionam juntos durante/depois da mudança.
+const ORIGENS = (process.env.FRONTEND_URL ?? "").split(",").map((o) => o.trim()).filter(Boolean);
+app.use(cors({ origin: ORIGENS }));
 app.use(infinitepayRouter);
 app.use(coloniaRouter); // antes dos demais: aceita upload maior (certidão) que os parsers globais deles
 app.use(cobrancasRouter);

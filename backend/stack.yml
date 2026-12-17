@@ -10,7 +10,7 @@ services:
       labels:
         - "traefik.enable=true"
         - "traefik.http.routers.leoezinhos-api.entrypoints=websecure"
-        - "traefik.http.routers.leoezinhos-api.rule=Host(`api-leoezinhos.menuccisd.com.br`)"
+        - "traefik.http.routers.leoezinhos-api.rule=Host(`api-leoezinhos.menuccisd.com.br`) || Host(`api.leoezinhos.com.br`)"
         - "traefik.http.routers.leoezinhos-api.tls.certresolver=letsencryptresolver"
         - "traefik.http.services.leoezinhos-api.loadbalancer.server.port=3000"
 networks:
